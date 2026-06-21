@@ -2,14 +2,13 @@ const std = @import("std");
 const scanner = @import("lib/scanner.zig");
 const Scanner = scanner.Scanner;
 
-pub fn main() !void {
+pub fn main(init:std.process.Init) !void {
     // Prints to stderr, ignoring potential errors.
-    var dba = std.heap.DebugAllocator(.{}){};
-    defer _ = dba.deinit();
-    const allocator = dba.allocator();
-    const args = try std.process.argsAlloc(allocator);
-    defer std.process.argsFree(allocator, args);
-    try processArgs(allocator, args);
+    const allocator = init.gpa;
+    const arean_allocator = init.arena.allocator();
+    const args = try init.minimal.args.toSlice(arean_allocator);
+    defer arean_allocator.free(args);
+    try processArgs(init.io,allocator, args);
 }
 pub fn run(allocator:std.mem.Allocator,code: []const u8) !void{
     var scn = try Scanner.init(allocator,code);
@@ -25,20 +24,24 @@ pub fn run(allocator:std.mem.Allocator,code: []const u8) !void{
     }
 }
 
-pub fn runFile(allocator: std.mem.Allocator, fileName: [:0]u8) !void{
-    const content = try std.fs.cwd().readFileAlloc(allocator,fileName,std.math.maxInt(u64));
+pub fn runFile(io:std.Io,allocator: std.mem.Allocator, fileName: [:0] const u8) !void{
+    const content = try std.Io.Dir.cwd().readFileAlloc(io, fileName, allocator, .unlimited);
+    defer allocator.free(content);
     errdefer allocator.free(content);
     try run(allocator,content);
 }
 // WARN: Buffer size is set to 1024 
-pub fn interpreterMode(allocator:std.mem.Allocator) !void {
-    var stdin = std.fs.File.stdin();
-    var stdout= std.fs.File.stdout();
+pub fn interpreterMode(io:std.Io,allocator:std.mem.Allocator) !void {
+    var stdin = std.Io.File.stdin();
+    var stdout= std.Io.File.stdout();
     const buffer = try allocator.alloc(u8,1024);
+    const writer_buffer = try allocator.alloc(u8,1024);
+    defer allocator.free(writer_buffer);
     defer allocator.free(buffer);
-    var reader = stdin.reader(buffer);
+    var reader = stdin.reader(io,buffer);
+    var writer = stdout.writer(io,writer_buffer);
     while (true) {
-        _ = try stdout.write(">>");
+        _ = try writer.interface.writeAll(">>");
         const contents = try reader.interface.takeDelimiter('\n');
         if (contents) |value|{
             try run(allocator,std.mem.trim(u8, value,"\r"));
@@ -49,15 +52,15 @@ pub fn interpreterMode(allocator:std.mem.Allocator) !void {
     }
 }
 
-pub fn processArgs(allocator:std.mem.Allocator,args: [][:0]u8) !void {
+pub fn processArgs(io:std.Io,allocator:std.mem.Allocator,args: []const [:0]const u8) !void {
     if (args.len > 2) {
         std.debug.print("Usage : box [fileName]", .{});
         return;
     }
     if (args.len == 2) {
-        try runFile(allocator,args[1]);
+        try runFile(io,allocator,args[1]);
     } else {
-        try interpreterMode(allocator);
+        try interpreterMode(io,allocator);
     }
     return;
 }
