@@ -30,7 +30,6 @@ pub fn runFile(io:std.Io,allocator: std.mem.Allocator, fileName: [:0] const u8) 
     errdefer allocator.free(content);
     try run(allocator,content);
 }
-// WARN: Buffer size is set to 1024 
 pub fn interpreterMode(io:std.Io,allocator:std.mem.Allocator) !void {
     var stdin = std.Io.File.stdin();
     var stdout= std.Io.File.stdout();
@@ -41,9 +40,16 @@ pub fn interpreterMode(io:std.Io,allocator:std.mem.Allocator) !void {
     var reader = stdin.reader(io,buffer);
     var writer = stdout.writer(io,writer_buffer);
     while (true) {
-        _ = try writer.interface.writeAll(">>");
+        try writer.interface.writeAll(">> ");
+        try writer.interface.flush();
         const contents = try reader.interface.takeDelimiter('\n');
         if (contents) |value|{
+            if (std.mem.eql(u8, value, "exit")) break;
+            if (std.mem.eql(u8, value, "clear")) {
+                try writer.interface.writeAll("\x1B[H\x1B[2J\x1B[3J");
+                try writer.interface.flush();
+                continue;
+            }
             try run(allocator,std.mem.trim(u8, value,"\r"));
         }
         else{
