@@ -69,20 +69,52 @@ pub const Token = struct {
             .line = line
         };
     }
-    pub fn literalToString(self:*const Self,allocator:std.mem.Allocator) ![]const u8{
-        if (self.literal) |value|{
-            switch (value) {
-                .string => {return try std.fmt.allocPrint(allocator, "{s}",.{value.string});},
-                .numeric => {
-                    switch (value.numeric) {
-                        .float => {return try std.fmt.allocPrint(allocator,"{d}",.{value.numeric.float});},
-                        .int=> {return try std.fmt.allocPrint(allocator,"{d}",.{value.numeric.int});},
-                    }
-                },
-            }
-        }
-        else{
-            return try std.fmt.allocPrint(allocator, "null",.{});
-        }
-    }
 };
+pub fn literalToString(literal:Literal ,allocator:std.mem.Allocator) ![]const u8{
+    switch (literal) {
+        .string => {return try std.fmt.allocPrint(allocator, "{s}",.{literal.string});},
+        .numeric => {
+            switch (literal.numeric) {
+                .float => {return try std.fmt.allocPrint(allocator,"{d}",.{literal.numeric.float});},
+                .int=> {return try std.fmt.allocPrint(allocator,"{d}",.{literal.numeric.int});},
+            }
+        },
+    }
+}
+
+pub const keywords = std.StaticStringMap(TokenType).initComptime(.{
+    .{"and",.AND},
+    .{"class",.CLASS},
+    .{"else",.ELSE},
+    .{"false",.FALSE},
+    .{"fun",.FUN},
+    .{"for",.FOR},
+    .{"if",.IF},
+    .{"nil",.NIL},
+    .{"or",.OR},
+    .{"print",.PRINT},
+    .{"return",.RETURN},
+    .{"super",.SUPER},
+    .{"this",.THIS},
+    .{"true",.TRUE},
+    .{"var",.VAR},
+    .{"while",.WHILE},
+});
+
+// convert token type to their symbol
+pub fn tokenSymbol(token_type:TokenType)[] const u8{
+    return switch (token_type) {
+        .PLUS => return "+",
+        .MINUS => return "-",
+        .BANG=> return "!",
+        .BANG_EQUAL=> return "!=",
+        .EQUAL => return "=",
+        .EQUAL_EQUAL => return "==",
+        .GREATER=> return ">",
+        .GREATER_EQUAL => return ">=",
+        .LESS=> return "<",
+        .LESS_EQUAL => return "<=",
+        .SEMICOLON=> return ";",
+        else => @tagName(token_type),
+    };
+}

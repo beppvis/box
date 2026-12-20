@@ -1,6 +1,9 @@
 const std = @import("std");
 const scanner = @import("lib/scanner.zig");
+const token = @import("lib/token.zig");
+const Token = @import("lib/token.zig").Token;
 const Scanner = scanner.Scanner;
+const expr = @import("lib/expr.zig");
 
 pub fn main(init:std.process.Init) !void {
     // Prints to stderr, ignoring potential errors.
@@ -14,15 +17,37 @@ pub fn run(allocator:std.mem.Allocator,code: []const u8) !void{
     var scn = try Scanner.init(allocator,code);
     defer scn.deinit(allocator);
     try scn.scanTokens();
-    for (scn.tokens.items) |token| {
-        std.debug.print("{any}\n", .{token});
-        if (token.literal) |_|{
-            const literalString = try token.literalToString(allocator);
+    for (scn.tokens.items) |tok| {
+        std.debug.print("{any}\n", .{tok});
+        if (tok.literal) |literal|{
+            const literalString = try token.literalToString(literal,allocator);
             defer allocator.free(literalString);
             std.debug.print("Literal Value {s}\n", .{literalString});
         }
     }
 }
+
+test "print expr trees"{
+    const t = expr.Expr{.binary = .{
+        .left = &.{ .literal = .{ .string = "x" } },
+        .operator = .init(token.TokenType.PLUS, null, "",0),
+        .right =&.{.grouping = .{.expression= &.{.binary =.{
+                        .left = &.{.literal=.{.string="z"}},
+                        .operator =.init(token.TokenType.MINUS,null,"",0),
+                        .right= &.{.literal=.{.string="w"}},
+                    }
+            }
+        },
+    }
+    }
+    };
+
+    const str = try expr.Expr.print(std.testing.allocator, &t);
+    _ = &t;
+    defer std.testing.allocator.free(str);
+    try std.testing.expectEqualStrings(str, "+ x ( - z w )");
+}
+
 
 pub fn runFile(io:std.Io,allocator: std.mem.Allocator, fileName: [:0] const u8) !void{
     const content = try std.Io.Dir.cwd().readFileAlloc(io, fileName, allocator, .unlimited);
@@ -70,3 +95,7 @@ pub fn processArgs(io:std.Io,allocator:std.mem.Allocator,args: []const [:0]const
     }
     return;
 }
+
+
+
+

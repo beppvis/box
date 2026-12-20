@@ -5,6 +5,16 @@ const box = @import("box.zig");
 const BoxError = box.BoxError;
 const TokenType = token.TokenType;
 
+pub fn magic(t:type, val:t) void {
+    switch (t) {
+        Scanner => {
+            const g:Scanner = val;
+            g.line;
+        }
+    }
+}
+
+
 pub const Scanner = struct {
     source: []const u8,
     tokens: std.ArrayList(token.Token),
@@ -100,11 +110,25 @@ pub const Scanner = struct {
             },
             else => {
                 if (isDigit(c)) {
-                    return self.addTokenObj(TokenType.NUMBER, token.Literal{ .numeric = try self.numeric() });
+                    return try self.addTokenObj(TokenType.NUMBER, token.Literal{ .numeric = try self.numeric() });
+                }
+                else if (isAlpha(c)){
+                    return try self.identifier();
                 }
                 return BoxError.InvalidToken;
             },
         }
+    }
+
+    pub fn identifier(self: *Self) !void {
+        while (isAlphaNum(self.peek())) _ = self.advance();
+        const identifier_string = self.source[self.start  .. self.current];
+        if (token.keywords.get(identifier_string)) |keyword_type|{
+            try self.addToken(keyword_type);
+            return;
+        }
+        try self.addTokenObj(TokenType.IDENTIFIER,token.Literal{ .string = identifier_string });
+        return;
     }
 
     pub fn numeric(self: *Self) !token.Numeric {
@@ -132,6 +156,14 @@ pub const Scanner = struct {
 
     pub fn isDigit(c: u8) bool {
         return if (c >= '0' and c <= '9') true else false;
+    }
+
+    pub fn isAlpha(c: u8) bool {
+        return if ((c>='A' and c <= 'Z') or (c>='a' and c <= 'z')) true else false;
+    }
+
+    pub fn isAlphaNum(c: u8) bool {
+        return if (isAlpha(c) or isDigit(c)) true else false;
     }
 
     pub fn string(self: *Self) ![]const u8 {
